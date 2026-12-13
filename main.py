@@ -247,6 +247,7 @@ def handle_order_cancellation():
 
     if confirmation not in ("T", "TAK"):
         print("Anulowanie przerwane. Dane zamówienia nie zostały zmienione.\n")
+        input("Naciśnij Enter, aby wrócić do menu...")
         return
 
     try:
