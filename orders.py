@@ -1,6 +1,7 @@
 """Podstawowe operacje na zamówieniach."""
 
 from customers import get_customer_name
+from datetime import datetime, timedelta
 from products import format_price
 from storage import load_json, save_json
 from time_utils import get_current_datetime
@@ -89,8 +90,7 @@ def add_order(orders, order):
     """Dodaje zamówienie do kolekcji i zapisuje dane."""
     orders.append(order)
     save_orders(orders)
-
-
+    
 def change_order_status(order, new_status):
     """Zmienia status na jedną z wartości obsługiwanych przez podstawowy proces."""
     normalized_status = require_choice(
@@ -102,6 +102,49 @@ def change_order_status(order, new_status):
         raise ValueError("Statusu zamówienia anulowanego nie można zmienić.")
 
     order["status"] = normalized_status
+
+
+def cancel_order(order):
+    """Anuluje zamówienie, jeśli spełnia warunki biznesowe."""
+    status = order["status"]
+
+    if status == "CANCELLED":
+        raise ValueError("Zamówienie zostało już anulowane.")
+
+    if status in ("SHIPPED", "DELIVERED"):
+        raise ValueError(
+            f"Anulowanie zamówienia ze statusem {status} jest niedozwolone."
+        )
+
+    if status == "NEW":
+        order["status"] = "CANCELLED"
+        return
+
+    if status not in ("PROCESSING", "PAID"):
+        raise ValueError("Nieznany status zamówienia.")
+
+    try:
+        created_at = datetime.fromisoformat(order["created_at"])
+    except (KeyError, ValueError, TypeError) as error:
+        raise ValueError("Nieprawidłowa data utworzenia zamówienia.") from error
+
+    elapsed_time = get_current_datetime() - created_at
+
+    if elapsed_time < timedelta(0):
+        raise ValueError("Data utworzenia zamówienia jest nieprawidłowa.")
+
+    time_limits = {
+        "PROCESSING": timedelta(minutes=15),
+        "PAID": timedelta(minutes=30),
+    }
+
+    if elapsed_time > time_limits[status]:
+        minutes = 15 if status == "PROCESSING" else 30
+        raise ValueError(
+            f"Przekroczono limit {minutes} minut na anulowanie zamówienia."
+        )
+
+    order["status"] = "CANCELLED"
 
 
 def sort_orders_by_date(orders, descending=True):

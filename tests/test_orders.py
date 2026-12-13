@@ -1,5 +1,15 @@
-from orders import calculate_order_total, find_order_by_id, get_next_order_id, load_orders
+from datetime import datetime, timedelta
 
+import pytest
+
+import orders
+from orders import (
+    calculate_order_total,
+    cancel_order,
+    find_order_by_id,
+    get_next_order_id,
+    load_orders,
+)
 
 def test_finds_existing_order():
     orders = load_orders()
@@ -32,3 +42,117 @@ def test_generates_next_order_id():
 
     assert get_next_order_id(orders) == "ORD-0012"
 
+
+def make_order(status, minutes_ago=0):
+    """Tworzy przykładowe zamówienie do testów anulowania."""
+    created_at = datetime(2026, 12, 12, 12, 0, 0) - timedelta(
+        minutes=minutes_ago
+    )
+
+    return {
+        "id": "ORD-TEST",
+        "status": status,
+        "created_at": created_at.isoformat(timespec="seconds"),
+        "payment_method": "CARD",
+        "delivery_method": "COURIER",
+        "customer_id": "CUS-001",
+        "items": [],
+        "total": 100.00,
+    }
+
+
+def test_cancels_new_order():
+    order = make_order("NEW")
+
+    cancel_order(order)
+
+    assert order["status"] == "CANCELLED"
+
+
+def test_cancels_processing_order_at_15_minutes(monkeypatch):
+    order = make_order("PROCESSING", minutes_ago=15)
+    now = datetime.fromisoformat(order["created_at"]) + timedelta(minutes=15)
+    monkeypatch.setattr(orders, "get_current_datetime", lambda: now)
+
+    cancel_order(order)
+
+    assert order["status"] == "CANCELLED"
+
+
+def test_rejects_processing_order_after_15_minutes(monkeypatch):
+    order = make_order("PROCESSING", minutes_ago=15)
+    now = datetime.fromisoformat(order["created_at"]) + timedelta(minutes=15, seconds=1)
+    monkeypatch.setattr(orders, "get_current_datetime", lambda: now)
+
+    with pytest.raises(ValueError):
+        cancel_order(order)
+
+    assert order["status"] == "PROCESSING"
+
+
+def test_cancels_paid_order_at_30_minutes(monkeypatch):
+    order = make_order("PAID", minutes_ago=30)
+    now = datetime.fromisoformat(order["created_at"]) + timedelta(minutes=30)
+    monkeypatch.setattr(orders, "get_current_datetime", lambda: now)
+
+    cancel_order(order)
+
+    assert order["status"] == "CANCELLED"
+
+
+def test_rejects_paid_order_after_30_minutes(monkeypatch):
+    order = make_order("PAID", minutes_ago=30)
+    now = datetime.fromisoformat(order["created_at"]) + timedelta(minutes=30, seconds=1)
+    monkeypatch.setattr(orders, "get_current_datetime", lambda: now)
+
+    with pytest.raises(ValueError):
+        cancel_order(order)
+
+    assert order["status"] == "PAID"
+
+
+@pytest.mark.parametrize("status", ["SHIPPED", "DELIVERED", "CANCELLED"])
+def test_rejects_cancellation_for_ineligible_statuses(status):
+    order = make_order(status)
+
+    with pytest.raises(ValueError):
+        cancel_order(order)
+
+    assert order["status"] == status
+def test_cancellation_preserves_order_data():
+    order = make_order("NEW")
+    original_data = order.copy()
+
+    cancel_order(order)
+
+    assert order["status"] == "CANCELLED"
+
+    for key, value in original_data.items():
+        if key != "status":
+            assert order[key] == value
+
+def test_rejects_order_with_invalid_created_at():
+    order = make_order("PROCESSING")
+    order["created_at"] = "nieprawidlowa-data"
+
+    with pytest.raises(ValueError, match="Nieprawidłowa data utworzenia"):
+        cancel_order(order)
+
+    assert order["status"] == "PROCESSING"
+
+
+def test_rejects_order_with_future_created_at(monkeypatch):
+    order = make_order("PROCESSING")
+    now = datetime(2026, 12, 12, 12, 0, 0)
+    future_time = now + timedelta(minutes=5)
+
+    monkeypatch.setattr(orders, "get_current_datetime", lambda: now)
+    order["created_at"] = future_time.isoformat(timespec="seconds")
+
+    with pytest.raises(ValueError, match="Data utworzenia zamówienia jest nieprawidłowa"):
+        cancel_order(order)
+
+    assert order["status"] == "PROCESSING"
+
+
+    
