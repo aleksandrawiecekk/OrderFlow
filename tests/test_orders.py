@@ -119,6 +119,7 @@ def test_rejects_cancellation_for_ineligible_statuses(status):
         cancel_order(order)
 
     assert order["status"] == status
+
 def test_cancellation_preserves_order_data():
     order = make_order("NEW")
     original_data = order.copy()
@@ -153,6 +154,16 @@ def test_rejects_order_with_future_created_at(monkeypatch):
         cancel_order(order)
 
     assert order["status"] == "PROCESSING"
+
+
+def test_rejects_unknown_order_status():
+    order = make_order("INVALID")
+
+    with pytest.raises(ValueError, match="Nieznany status zamówienia"):
+        cancel_order(order)
+
+    assert order["status"] == "INVALID"
+
 
 
     
