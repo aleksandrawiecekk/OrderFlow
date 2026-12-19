@@ -142,6 +142,25 @@ def test_rejects_order_with_invalid_created_at():
 
     assert order["status"] == "PROCESSING"
 
+def test_rejects_order_with_invalid_created_at():
+    order = make_order("PROCESSING")
+    order["created_at"] = "nieprawidlowa-data"
+
+    with pytest.raises(ValueError, match="Nieprawidłowa data utworzenia"):
+        cancel_order(order)
+
+    assert order["status"] == "PROCESSING"
+
+
+def test_rejects_order_without_created_at():
+    order = make_order("PROCESSING")
+    del order["created_at"]
+
+    with pytest.raises(ValueError, match="Nieprawidłowa data utworzenia"):
+        cancel_order(order)
+
+    assert order["status"] == "PROCESSING"
+
 
 def test_rejects_order_with_future_created_at(monkeypatch):
     order = make_order("PROCESSING")
