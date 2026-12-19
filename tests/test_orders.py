@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
+import main
 import orders
 from orders import (
     calculate_order_total,
@@ -163,6 +164,75 @@ def test_rejects_unknown_order_status():
         cancel_order(order)
 
     assert order["status"] == "INVALID"
+
+
+def test_declining_cancellation_does_not_change_order_or_save(monkeypatch):
+    order = make_order("NEW")
+    order["id"] = "ORD-0001"
+    original_data = order.copy()
+    orders_list = [order]
+
+    monkeypatch.setattr(main, "load_orders", lambda: orders_list)
+    monkeypatch.setattr(main, "find_order_by_id", lambda orders, order_id: order)
+
+    save_calls = []
+    monkeypatch.setattr(
+        main,
+        "save_orders",
+        lambda orders: save_calls.append(orders)
+    )
+
+    answers = iter(["ORD-0001", "N", ""])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+
+    main.handle_order_cancellation()
+
+    assert order == original_data
+    assert save_calls == []
+
+
+@pytest.mark.parametrize(
+    ("payment_method", "refund_message_expected"),
+    [
+        ("CARD", True),
+        ("TRANSFER", True),
+        ("CASH_ON_DELIVERY", False),
+    ],
+)
+def test_refund_message_depends_on_payment_method(
+    monkeypatch,
+    capsys,
+    payment_method,
+    refund_message_expected,
+):
+    order = make_order("NEW")
+    order["id"] = "ORD-0001"
+    order["payment_method"] = payment_method
+    orders_list = [order]
+
+    monkeypatch.setattr(main, "load_orders", lambda: orders_list)
+    monkeypatch.setattr(main, "find_order_by_id", lambda orders, order_id: order)
+    monkeypatch.setattr(main, "save_orders", lambda orders: None)
+
+    def fake_cancel_order(order):
+        order["status"] = "CANCELLED"
+
+    monkeypatch.setattr(main, "cancel_order", fake_cancel_order)
+
+    answers = iter(["ORD-0001", "T"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+
+    main.handle_order_cancellation()
+
+    output = capsys.readouterr().out
+
+    assert order["status"] == "CANCELLED"
+
+    if refund_message_expected:
+        assert "Zwrot środków należy wykonać ręcznie" in output
+    else:
+        assert "Zwrot środków należy wykonać ręcznie" not in output
+
 
 
 
