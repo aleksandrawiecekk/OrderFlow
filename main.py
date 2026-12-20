@@ -8,6 +8,7 @@ from orders import (
     add_order,
     build_order_item,
     change_order_status,
+    cancel_order,
     create_order,
     display_order_details,
     display_order_list,
@@ -36,6 +37,7 @@ def show_menu():
     print("3. Utwórz zamówienie")
     print("4. Zmień status zamówienia")
     print("5. Raport zamówień")
+    print("6. Anuluj zamówienie")
     print("0. Zakończ")
     print("-" * 44)
 
@@ -51,6 +53,7 @@ def handle_order_list():
     show_section("LISTA ZAMÓWIEŃ", 82)
     display_order_list(load_orders(), load_customers())
     print()
+    input("Naciśnij Enter, aby wrócić do menu...")
 
 
 def handle_order_search():
@@ -214,6 +217,64 @@ def handle_status_change():
     print(f'Status zamówienia {order["id"]} zmieniono na {new_status}.\n')
 
 
+def show_cancellation_error(error):
+    """Wyświetla błąd anulowania zamówienia."""
+    print(f"{error}\n")
+    input("Naciśnij Enter, aby wrócić do menu...")
+
+
+def show_cancellation_success(order):
+    """Wyświetla potwierdzenie anulowania i informację o zwrocie."""
+    print(f'Zamówienie {order["id"]} zostało pomyślnie anulowane.')
+
+    if order["payment_method"] in ("CARD", "TRANSFER"):
+        print("UWAGA: Zwrot środków należy wykonać ręcznie.")
+
+    print()
+
+
+def handle_order_cancellation():
+    """Obsługuje anulowanie zamówienia."""
+
+    order_id = input("Podaj ID zamówienia do anulowania: ").strip()
+
+    if not is_valid_identifier(order_id, "ORD"):
+        print("ID zamówienia powinno mieć format ORD-0001.\n")
+        return
+
+    orders = load_orders()
+    order = find_order_by_id(orders, order_id)
+
+    if order is None:
+        print("Nie znaleziono zamówienia.\n")
+        return
+
+    # Sprawdzamy możliwość anulowania bez zmiany oryginalnych danych.
+    try:
+        cancel_order(order.copy())
+    except ValueError as error:
+        show_cancellation_error(error)
+        return
+
+    confirmation = input(
+        f'Czy na pewno anulować zamówienie {order["id"]}? (T/N): '
+    ).strip().upper()
+
+    if confirmation not in ("T", "TAK"):
+        print("Anulowanie przerwane. Dane zamówienia nie zostały zmienione.\n")
+        input("Naciśnij Enter, aby wrócić do menu...")
+        return
+
+    try:
+        cancel_order(order)
+    except ValueError as error:
+        show_cancellation_error(error)
+        return
+
+    save_orders(orders)
+    show_cancellation_success(order)
+
+
 def handle_order_report():
     """Obsługuje wyświetlenie podsumowania zamówień."""
     show_section("RAPORT ZAMÓWIEŃ", 50)
@@ -228,6 +289,7 @@ def main():
         "3": handle_order_creation,
         "4": handle_status_change,
         "5": handle_order_report,
+        "6": handle_order_cancellation,
     }
 
     while True:
