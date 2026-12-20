@@ -217,6 +217,22 @@ def handle_status_change():
     print(f'Status zamówienia {order["id"]} zmieniono na {new_status}.\n')
 
 
+def show_cancellation_error(error):
+    """Wyświetla błąd anulowania zamówienia."""
+    print(f"{error}\n")
+    input("Naciśnij Enter, aby wrócić do menu...")
+
+
+def show_cancellation_success(order):
+    """Wyświetla potwierdzenie anulowania i informację o zwrocie."""
+    print(f'Zamówienie {order["id"]} zostało pomyślnie anulowane.')
+
+    if order["payment_method"] in ("CARD", "TRANSFER"):
+        print("UWAGA: Zwrot środków należy wykonać ręcznie.")
+
+    print()
+
+
 def handle_order_cancellation():
     """Obsługuje anulowanie zamówienia."""
 
@@ -233,12 +249,11 @@ def handle_order_cancellation():
         print("Nie znaleziono zamówienia.\n")
         return
 
-    # Najpierw sprawdzamy możliwość anulowania bez zmiany oryginalnych danych.
+    # Sprawdzamy możliwość anulowania bez zmiany oryginalnych danych.
     try:
         cancel_order(order.copy())
     except ValueError as error:
-        print(f"{error}\n")
-        input("Naciśnij Enter, aby wrócić do menu...")
+        show_cancellation_error(error)
         return
 
     confirmation = input(
@@ -253,20 +268,12 @@ def handle_order_cancellation():
     try:
         cancel_order(order)
     except ValueError as error:
-        print(f"{error}\n")
-        input("Naciśnij Enter, aby wrócić do menu...")
+        show_cancellation_error(error)
         return
 
     save_orders(orders)
+    show_cancellation_success(order)
 
-    print(f'Zamówienie {order["id"]} zostało pomyślnie anulowane.')
-
-    if order["payment_method"] in ("CARD", "TRANSFER"):
-        print("UWAGA: Zwrot środków należy wykonać ręcznie.")
-
-    print()
-
-    
 
 def handle_order_report():
     """Obsługuje wyświetlenie podsumowania zamówień."""
